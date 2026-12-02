@@ -426,6 +426,9 @@ body.atacado .so-varejo{display:none!important}
 body.atacado span.so-atacado{display:inline!important}
 body.atacado div.so-atacado,body.atacado p.so-atacado{display:block!important}
 body.atacado.sem-minimo .at-minimo{display:none!important}
+.so-link{display:none}
+body.link-simples .so-link{display:block}
+body.link-simples .nao-link{display:none!important}
 body.atacado:not(.sem-minimo) div.at-sem-minimo{display:none!important}
 .condicoes{background:var(--fundo-claro);padding:12px 14px;font-size:13px;line-height:1.6;color:#444}
 .erro-rev{color:#b3261e;font-size:13px;min-height:18px}
@@ -634,7 +637,7 @@ body.atacado:not(.sem-minimo) div.at-sem-minimo{display:none!important}
   <header><h3 id="tituloGaveta">Sacola</h3><button class="fechar" style="position:static" onclick="fecharTudo()" aria-label="Fechar">×</button></header>
   <nav class="etapas" id="etapas" aria-label="Etapas do pedido">
     <button data-passo="1" onclick="irPasso(1)"><i>1</i>Sacola</button><span></span>
-    <button data-passo="2" onclick="irPasso(2)"><i>2</i>Entrega</button><span></span>
+    <button class="nao-link" data-passo="2" onclick="irPasso(2)"><i>2</i>Entrega</button><span class="nao-link"></span>
     <button data-passo="3" onclick="irPasso(3)"><i>3</i>Pagamento</button>
   </nav>
   <div class="corpo" id="corpoGaveta">
@@ -663,18 +666,19 @@ body.atacado:not(.sem-minimo) div.at-sem-minimo{display:none!important}
     </section>
 
     <section id="passo3" class="form passo" hidden>
-      <div class="resumo-entrega" id="resumoEntrega"></div>
+      <div class="resumo-entrega nao-link" id="resumoEntrega"></div>
       <div class="bloco-tit">Seus dados</div>
-      <input id="cliNome" type="text" autocomplete="name" placeholder="Nome completo">
+      <p class="passo-ajuda so-link">Informe só o seu CPF ou CNPJ. A loja já tem os seus dados e combina o frete e o pagamento com você.</p>
+      <input class="nao-link" id="cliNome" type="text" autocomplete="name" placeholder="Nome completo">
       <input id="cliDoc" type="text" inputmode="numeric" placeholder="CPF ou CNPJ" maxlength="18" oninput="formatarDocumento(this)">
-      <input id="cliEmail" type="email" autocomplete="email" placeholder="E-mail">
-      <input id="cliTel" type="tel" autocomplete="tel" placeholder="WhatsApp com DDD" maxlength="16" oninput="formatarTelefone(this)">
+      <input class="nao-link" id="cliEmail" type="email" autocomplete="email" placeholder="E-mail">
+      <input class="nao-link" id="cliTel" type="tel" autocomplete="tel" placeholder="WhatsApp com DDD" maxlength="16" oninput="formatarTelefone(this)">
       <!-- campo-armadilha: invisível para pessoas, robôs preenchem -->
       <input id="cliSite" name="site" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
-      <div class="bloco-tit">Pagamento</div>
+      <div class="bloco-tit nao-link">Pagamento</div>
       <input type="hidden" id="cliPag" value="">
-      <div class="opcoes-frete opcoes-pag" id="opcoesPag"></div>
-      <p class="nota-pag" id="notaPag" hidden></p>
+      <div class="opcoes-frete opcoes-pag nao-link" id="opcoesPag"></div>
+      <p class="nota-pag nao-link" id="notaPag" hidden></p>
       <p class="nota-priv">Seus dados são usados só para processar e entregar o pedido. Veja a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a>.</p>
       <div id="verificacao"></div>
     </section>
@@ -1674,11 +1678,14 @@ function abrirCarrinho(){ prepararVerificacao(); irPasso(1, true); atualizarCarr
 /* ---------- Etapas do pedido: Sacola → Entrega → Pagamento ---------- */
 let PASSO = 1;
 const TITULOS_PASSO = { 1: 'Sacola', 2: 'Entrega', 3: 'Pagamento' };
+// link de atacado: a cliente só informa o CPF/CNPJ (sem entrega, sem pagamento no site)
+const linkSimples = () => noAtacado() && !!ATACADO.link;
 function irPasso(n, semConferir){
   n = Math.max(1, Math.min(3, n));
+  if(linkSimples() && n === 2) n = n > PASSO ? 3 : 1;
   if(!semConferir && n > PASSO){
     if(n >= 2 && !conferirSacola()) return;
-    if(n >= 3 && PASSO < 3 && !conferirEntrega()) return;
+    if(n >= 3 && PASSO < 3 && !linkSimples() && !conferirEntrega()) return;
   }
   PASSO = carrinho.length ? n : 1;
   [1, 2, 3].forEach(k => $('passo' + k).hidden = k !== PASSO);
@@ -1686,11 +1693,13 @@ function irPasso(n, semConferir){
     const k = +b.dataset.passo;
     b.classList.toggle('on', k === PASSO); b.classList.toggle('feito', k < PASSO); b.disabled = k > PASSO;
   });
-  $('tituloGaveta').textContent = TITULOS_PASSO[PASSO];
+  $('tituloGaveta').textContent = linkSimples() && PASSO === 3 ? 'Finalizar pedido' : TITULOS_PASSO[PASSO];
+  const b3 = document.querySelector('#etapas [data-passo="3"]');
+  if(b3){ b3.querySelector('i').textContent = linkSimples() ? '2' : '3'; b3.lastChild.textContent = linkSimples() ? 'Finalizar' : 'Pagamento'; }
   $('btnVoltar').hidden = PASSO === 1;
   $('corpoGaveta').scrollTop = 0;
   if(PASSO === 2 && TIPO_ENTREGA === 'casa'){ const cep = $('cliCep'); if(soNum(cep.value).length === 8){ if(!FRETE.cotacao) calcularFrete(); } else setTimeout(() => cep.focus(), 320); }
-  if(PASSO === 3) mostrarResumoEntrega();
+  if(PASSO === 3 && !linkSimples()) mostrarResumoEntrega();
   ajustarBotaoPedido();
 }
 function acaoPrincipal(){ if(PASSO < 3) irPasso(PASSO + 1); else finalizarPedido(); }
@@ -2005,7 +2014,8 @@ function mostrarValores(){
     : c && !c.opcoes.length ? 'a combinar' : FRETE.carregando ? 'calculando…' : '<span style="color:#999">informe o CEP</span>';
   $('totalCarrinho').textContent = brl(sub - desc + (op ? op.preco : 0));
   const f = $('frete');
-  if(noAtacado() && sub < ATACADO.minimo){ f.className = 'frete falta'; f.textContent = `Faltam ${brl(ATACADO.minimo - sub)} para o pedido mínimo do atacado (${brl(ATACADO.minimo)})`; }
+  if(linkSimples()){ $('valorFrete').textContent = 'a combinar'; $('totalCarrinho').textContent = brl(sub - desc); f.className = 'frete'; f.textContent = 'Frete e pagamento: a loja combina com você depois do pedido'; }
+  else if(noAtacado() && sub < ATACADO.minimo){ f.className = 'frete falta'; f.textContent = `Faltam ${brl(ATACADO.minimo - sub)} para o pedido mínimo do atacado (${brl(ATACADO.minimo)})`; }
   else if(noAtacado() && !c){ f.className = sub >= ATACADO.frete_gratis_acima ? 'frete ok' : 'frete'; f.textContent = sub >= ATACADO.frete_gratis_acima ? '✓ Frete grátis no atacado — informe o CEP' : `Frete grátis no atacado acima de ${brl(ATACADO.frete_gratis_acima)} (faltam ${brl(ATACADO.frete_gratis_acima - sub)})`; }
   else if(c && c.gratis && c.opcoes.some(o => o.cupom)){ f.className = 'frete ok'; f.textContent = `✓ Frete grátis com o cupom ${CUPOM.codigo}`; }
   else if(c && c.gratis){ f.className = 'frete ok'; f.textContent = noAtacado() ? '✓ Frete grátis no atacado' : `✓ Você ganhou frete grátis (${c.uf})`; }
@@ -2108,6 +2118,7 @@ function montarPagamentos(){
   ajustarBotaoPedido();
 }
 function ajustarBotaoPedido(){
+  if(linkSimples()){ $('btnPedido').textContent = PASSO === 1 ? 'Continuar' : 'Enviar pedido'; $('btnPedido').classList.remove('online'); $('btnPedido').classList.toggle('seguir', PASSO < 3); return; }
   const online = PASSO === 3 && $('cliPag').value === 'online';
   $('btnPedido').textContent = PASSO === 1 ? 'Continuar para a entrega' : PASSO === 2 ? 'Continuar para o pagamento'
     : online ? 'Ir para o pagamento' : 'Enviar pedido no WhatsApp';
@@ -2191,6 +2202,7 @@ async function finalizarPedido(){
     if(!i.tam){ toast(`${i.nome}: escolha o tamanho`); return; }
     if(somas[i.ref + '|' + i.cor + '|' + i.tam] > t){ toast(`Estoque insuficiente: ${i.nome} ${i.cor}/${i.tam} (disponível: ${t})`); return; }
   }
+  if(linkSimples()) return finalizarPedidoLink();
   const nome = $('cliNome').value.trim(), doc = $('cliDoc').value.trim(), email = $('cliEmail').value.trim(), tel = $('cliTel').value.trim(), pag = $('cliPag').value;
   if(nome.length < 3){ toast('Digite seu nome completo'); return; }
   const d = soNum(doc);
@@ -2257,6 +2269,29 @@ async function finalizarPedido(){
   }
 }
 
+// Pedido pelo link de atacado: só o CPF/CNPJ (a loja completa os dados, o frete e o pagamento)
+async function finalizarPedidoLink(){
+  const doc = $('cliDoc').value.trim(), d = soNum(doc);
+  if(!(d.length === 11 ? validarCPF(d) : d.length === 14 ? validarCNPJ(d) : false)){ toast('CPF ou CNPJ inválido'); return; }
+  if(!temApi()){ toast('Não foi possível enviar agora. Fale com a loja pelo WhatsApp.'); return; }
+  enviando = true;
+  const botao = $('btnPedido'); botao.textContent = 'Enviando pedido...'; botao.disabled = true;
+  try {
+    const r = await fetch(API_URL + '/api/pedidos', { method: 'POST', headers: cabecalhoAtacado(),
+      body: JSON.stringify({ cliente: { doc }, atacado: true, so_doc: true, pagamento: 'combinar',
+        site: $('cliSite').value, tempo: Date.now() - INICIO_PAGINA, turnstile: tokenVerificacao(),
+        itens: carrinho.map(i => ({ ref: i.ref, cor: i.cor, tam: i.tam, frase: i.frase, qtd: i.qtd })) }) }).catch(() => null);
+    const dados = r ? await r.json().catch(() => ({})) : {};
+    if(!r || !r.ok){ toast(dados.erro || 'Não foi possível enviar o pedido. Tente de novo.'); reiniciarVerificacao(); return; }
+    dados.itens.forEach(i => { const e = estoquePorCorTamanho[i.ref]; if(e && e[i.cor] && e[i.cor][i.tam] !== undefined) e[i.cor][i.tam] = Math.max(0, e[i.cor][i.tam] - i.qtd); });
+    reiniciarVerificacao();
+    carrinho.length = 0; FRETE.cotacao = null; irPasso(1, true); atualizarCarrinho(); fecharTudo(); renderCatalogo();
+    mostrarAviso(`<div class="icone ok">✓</div><h3>Pedido ${esc(dados.codigo)} enviado!</h3><p>Total das peças: <b>${brl(dados.total)}</b>.<br>A loja vai conferir e falar com você para combinar o frete e o pagamento.</p>
+      <a class="btn" href="${linkWhatsLoja(`Olá! Fiz o pedido ${dados.codigo} pelo link de atacado.`)}" target="_blank" rel="noopener">Falar com a loja no WhatsApp</a>
+      <a href="#" onclick="fecharAviso();return false" style="display:block;margin-top:14px;font-size:13px;color:#777">Continuar comprando</a>`);
+  } finally { enviando = false; botao.disabled = false; ajustarBotaoPedido(); }
+}
+
 /* ---------- Atacado: cadastro, login e modo atacado ---------- */
 // Link de atacado da loja (?atacado=código): compra com preço de atacado sem cadastro
 const CHAVE_LINK_AT = 'bella_link_atacado';
@@ -2298,6 +2333,8 @@ function aplicarModoAtacado(){
   const at = noAtacado();
   document.body.classList.toggle('atacado', at);
   document.body.classList.toggle('sem-minimo', at && !(+ATACADO.minimo > 0));
+  document.body.classList.toggle('link-simples', at && !!ATACADO.link);
+  if(PASSO === 2 && at && ATACADO.link) irPasso(1, true);
   if(at){ document.querySelectorAll('.txt-at-minimo').forEach(e => e.textContent = brl(ATACADO.minimo)); document.querySelectorAll('.txt-at-frete').forEach(e => e.textContent = brl(ATACADO.frete_gratis_acima)); }
   $('faixaAtacado').innerHTML = at ? `🛍️ Você está no <b>ATACADO</b>${ATACADO.link ? '' : ` — ${esc(ATACADO.razao_social || ATACADO.nome)}`}${+ATACADO.minimo > 0 ? ` · pedido mínimo ${brl(ATACADO.minimo)}` : ''}${ATACADO.frete_gratis_acima ? ` · frete grátis acima de ${brl(ATACADO.frete_gratis_acima)}` : ''}<a onclick="${ATACADO.link ? 'sairLinkAtacado()' : 'sairConta()'};toast('Você saiu do atacado')">Sair</a>` : '';
   $('linkRevenda').textContent = at ? 'Atacado ativo ✓' : ATACADO && ATACADO.status === 'pendente' ? 'Revenda em análise' : 'Seja uma revendedora';
