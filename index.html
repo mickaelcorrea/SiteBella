@@ -1774,7 +1774,7 @@ async function entrarConta(e){
   await carregarAtacado();
   carregarMeusPedidos();
 }
-function sairConta(){ try { localStorage.removeItem(CHAVE_CONTA); } catch(e){} CONTA.email = ''; if(ATACADO){ ATACADO = null; aplicarModoAtacado(); } telaEmail(); }
+function sairConta(){ try { localStorage.removeItem(CHAVE_CONTA); } catch(e){} CONTA.email = ''; if(ATACADO && !ATACADO.link){ ATACADO = null; aplicarModoAtacado(); if(linkAtacadoSalvo()) carregarAtacado(); } telaEmail(); }
 const SIT_CLIENTE = {
   aguardando: ['Aguardando pagamento', 'alerta'], novo: ['Pedido recebido', ''], confirmado: ['Confirmado', ''], pago: ['Pagamento aprovado', 'ok'],
   separando: ['Separando', 'ok'], enviado: ['Enviado', 'ok'], retirar: ['Pronto para retirar', 'ok'], entregue: ['Entregue', 'fim'], cancelado: ['Cancelado', 'cancel'],
@@ -1794,7 +1794,7 @@ async function carregarMeusPedidos(){
   const passos = p => p.retirada ? ['Recebido', 'Pago', 'Separando', 'Retirar'] : ['Recebido', 'Pago', 'Separando', 'Enviado', 'Entregue'];
   const nivel = p => ({ novo: 1, confirmado: 1, pago: 2, separando: 3, enviado: 4, entregue: 5 }[p.status] || 0);
   $('contaCorpo').innerHTML = `<div class="topo-c"><span>Conectada como <b>${esc(c.email)}</b></span><button class="link-c" style="width:auto;margin:0" onclick="sairConta()">Sair</button></div>`
-    + (ATACADO ? `<div class="condicoes" style="margin-bottom:14px">${noAtacado() ? `<b>Revendedora — atacado liberado ✓</b><br>${esc(ATACADO.razao_social || ATACADO.nome)} · pedido mínimo ${brl(ATACADO.minimo)}` : ATACADO.status === 'pendente' ? `<b>Cadastro de revendedora em análise</b><br>A loja vai falar com você pelo WhatsApp para liberar o atacado.` : `<b>Cadastro de revendedora: ${esc(ATACADO.status)}</b><br>Fale com a loja pelo WhatsApp.`}</div>` : '')
+    + (ATACADO ? `<div class="condicoes" style="margin-bottom:14px">${noAtacado() ? (ATACADO.link ? `<b>Atacado pelo link da loja ✓</b><br>Pedido mínimo ${brl(ATACADO.minimo)}` : `<b>Revendedora — atacado liberado ✓</b><br>${esc(ATACADO.razao_social || ATACADO.nome)} · pedido mínimo ${brl(ATACADO.minimo)}`) : ATACADO.status === 'pendente' ? `<b>Cadastro de revendedora em análise</b><br>A loja vai falar com você pelo WhatsApp para liberar o atacado.` : `<b>Cadastro de revendedora: ${esc(ATACADO.status)}</b><br>Fale com a loja pelo WhatsApp.`}</div>` : '')
     + (d.pedidos.length ? d.pedidos.map(p => {
       const [txt, cls] = SIT_CLIENTE[situacaoCliente(p)];
       const ps = passos(p), nv = nivel(p);
@@ -2256,14 +2256,39 @@ async function finalizarPedido(){
 }
 
 /* ---------- Atacado: cadastro, login e modo atacado ---------- */
-const cabecalhoAtacado = () => { const h = { 'Content-Type': 'application/json' }, c = contaSalva(); if(noAtacado() && c) h.Authorization = 'Bearer ' + c.token; return h; };
+// Link de atacado da loja (?atacado=código): compra com preço de atacado sem cadastro
+const CHAVE_LINK_AT = 'bella_link_atacado';
+const linkAtacadoSalvo = () => { try { const t = localStorage.getItem(CHAVE_LINK_AT) || ''; return /^[A-Za-z0-9_-]{20,64}$/.test(t) ? t : ''; } catch(e){ return ''; } };
+function guardarLinkAtacado(){
+  const t = new URLSearchParams(location.search).get('atacado') || '';
+  if(/^[A-Za-z0-9_-]{20,64}$/.test(t)){ try { localStorage.setItem(CHAVE_LINK_AT, t); } catch(e){} return true; }
+  return false;
+}
+function sairLinkAtacado(){ try { localStorage.removeItem(CHAVE_LINK_AT); } catch(e){} if(ATACADO){ ATACADO = null; aplicarModoAtacado(); } }
+const cabecalhoAtacado = () => { const h = { 'Content-Type': 'application/json' }, c = contaSalva();
+  if(noAtacado() && ATACADO.link){ const t = linkAtacadoSalvo(); if(t) h['X-Atacado-Link'] = t; }
+  else if(noAtacado() && c) h.Authorization = 'Bearer ' + c.token;
+  return h; };
 async function carregarAtacado(){
-  const c = contaSalva(); if(!c || !temApi()){ if(ATACADO){ ATACADO = null; aplicarModoAtacado(); } return; }
-  try {
-    const r = await fetch(API_URL + '/api/revenda/eu', { headers: { Authorization: 'Bearer ' + c.token } });
-    const d = await r.json().catch(() => ({}));
-    ATACADO = r.ok && d.revendedora ? limparDados(d) : null;
-  } catch(e){}
+  if(!temApi()){ if(ATACADO){ ATACADO = null; aplicarModoAtacado(); } return; }
+  const c = contaSalva(), t = linkAtacadoSalvo();
+  let novo = null;
+  if(c){
+    try {
+      const r = await fetch(API_URL + '/api/revenda/eu', { headers: { Authorization: 'Bearer ' + c.token } });
+      const d = await r.json().catch(() => ({}));
+      novo = r.ok && d.revendedora ? limparDados(d) : null;
+    } catch(e){}
+  }
+  if(t && !(novo && novo.status === 'aprovado')){        // a revendedora aprovada usa a conta dela; senão vale o link
+    try {
+      const r = await fetch(API_URL + '/api/revenda/link', { headers: { 'X-Atacado-Link': t } });
+      const d = await r.json().catch(() => ({}));
+      if(r.ok && d.revendedora) novo = limparDados(d);
+      else if(r.ok && d.link_invalido){ try { localStorage.removeItem(CHAVE_LINK_AT); } catch(e){} toast('Este link de atacado venceu. Peça um link novo para a loja.'); }
+    } catch(e){}
+  }
+  ATACADO = novo;
   aplicarModoAtacado();
 }
 // Troca os preços do site inteiro (vitrine, janela e sacola) entre varejo e atacado
@@ -2271,7 +2296,7 @@ function aplicarModoAtacado(){
   const at = noAtacado();
   document.body.classList.toggle('atacado', at);
   if(at){ document.querySelectorAll('.txt-at-minimo').forEach(e => e.textContent = brl(ATACADO.minimo)); document.querySelectorAll('.txt-at-frete').forEach(e => e.textContent = brl(ATACADO.frete_gratis_acima)); }
-  $('faixaAtacado').innerHTML = at ? `🛍️ Você está no <b>ATACADO</b> — ${esc(ATACADO.razao_social || ATACADO.nome)} · pedido mínimo ${brl(ATACADO.minimo)}${ATACADO.frete_gratis_acima ? ` · frete grátis acima de ${brl(ATACADO.frete_gratis_acima)}` : ''}<a onclick="sairConta();toast('Você saiu do atacado')">Sair</a>` : '';
+  $('faixaAtacado').innerHTML = at ? `🛍️ Você está no <b>ATACADO</b>${ATACADO.link ? '' : ` — ${esc(ATACADO.razao_social || ATACADO.nome)}`} · pedido mínimo ${brl(ATACADO.minimo)}${ATACADO.frete_gratis_acima ? ` · frete grátis acima de ${brl(ATACADO.frete_gratis_acima)}` : ''}<a onclick="${ATACADO.link ? 'sairLinkAtacado()' : 'sairConta()'};toast('Você saiu do atacado')">Sair</a>` : '';
   $('linkRevenda').textContent = at ? 'Atacado ativo ✓' : ATACADO && ATACADO.status === 'pendente' ? 'Revenda em análise' : 'Seja uma revendedora';
   let tirou = 0;
   for(const i of carrinho){ const p = produtos.find(x => x.ref === i.ref); if(p) i.preco = precoDe(p, i.tam); }
@@ -2546,8 +2571,11 @@ async function carregarDoPainel(){
   verificarVoltaDoPagamento();
   verificarAvaliar();
   abrirProdutoDoLink();
+  const veioDoLink = guardarLinkAtacado();
   await carregarAtacado();
-  if(/[?&]atacado\b/.test(location.search)){ history.replaceState(null, '', location.pathname + location.hash); if(!ATACADO) abrirConta(); }
+  if(/[?&]atacado\b/.test(location.search)){ history.replaceState(null, '', location.pathname + location.hash);
+    if(veioDoLink && noAtacado() && ATACADO.link) mostrarAviso(`<div class="icone ok">✓</div><h3>Preço de atacado liberado</h3><p>Escolha as peças e faça o pedido normalmente — não precisa de cadastro. Pedido mínimo ${brl(ATACADO.minimo)}.</p><button class="btn" onclick="fecharAviso()">Começar</button>`);
+    else if(!veioDoLink && !ATACADO) abrirConta(); }
   prepararPopup();
   if(AREA_CLIENTE && /[?&]meus-pedidos\b/.test(location.search)){ history.replaceState(null, '', location.pathname + location.hash); abrirConta(); }
 })();
