@@ -429,6 +429,7 @@ body.atacado.sem-minimo .at-minimo{display:none!important}
 .so-link{display:none}
 body.link-simples .so-link{display:block}
 body.link-simples .nao-link{display:none!important}
+body.link-cliente .nao-link-cliente{display:none!important}
 body.atacado:not(.sem-minimo) div.at-sem-minimo{display:none!important}
 .condicoes{background:var(--fundo-claro);padding:12px 14px;font-size:13px;line-height:1.6;color:#444}
 .erro-rev{color:#b3261e;font-size:13px;min-height:18px}
@@ -668,9 +669,9 @@ body.atacado:not(.sem-minimo) div.at-sem-minimo{display:none!important}
     <section id="passo3" class="form passo" hidden>
       <div class="resumo-entrega nao-link" id="resumoEntrega"></div>
       <div class="bloco-tit">Seus dados</div>
-      <p class="passo-ajuda so-link">Informe só o seu CPF ou CNPJ. A loja já tem os seus dados e combina o frete e o pagamento com você.</p>
+      <p class="passo-ajuda so-link" id="ajudaLink">Informe só o seu CPF ou CNPJ. A loja já tem os seus dados e combina o frete e o pagamento com você.</p>
       <input class="nao-link" id="cliNome" type="text" autocomplete="name" placeholder="Nome completo">
-      <input id="cliDoc" type="text" inputmode="numeric" placeholder="CPF ou CNPJ" maxlength="18" oninput="formatarDocumento(this)">
+      <input class="nao-link-cliente" id="cliDoc" type="text" inputmode="numeric" placeholder="CPF ou CNPJ" maxlength="18" oninput="formatarDocumento(this)">
       <input class="nao-link" id="cliEmail" type="email" autocomplete="email" placeholder="E-mail">
       <input class="nao-link" id="cliTel" type="tel" autocomplete="tel" placeholder="WhatsApp com DDD" maxlength="16" oninput="formatarTelefone(this)">
       <!-- campo-armadilha: invisível para pessoas, robôs preenchem -->
@@ -2271,8 +2272,8 @@ async function finalizarPedido(){
 
 // Pedido pelo link de atacado: só o CPF/CNPJ (a loja completa os dados, o frete e o pagamento)
 async function finalizarPedidoLink(){
-  const doc = $('cliDoc').value.trim(), d = soNum(doc);
-  if(!(d.length === 11 ? validarCPF(d) : d.length === 14 ? validarCNPJ(d) : false)){ toast('CPF ou CNPJ inválido'); return; }
+  const doc = ATACADO.cliente ? '' : $('cliDoc').value.trim(), d = soNum(doc);
+  if(!ATACADO.cliente && !(d.length === 11 ? validarCPF(d) : d.length === 14 ? validarCNPJ(d) : false)){ toast('CPF ou CNPJ inválido'); return; }
   if(!temApi()){ toast('Não foi possível enviar agora. Fale com a loja pelo WhatsApp.'); return; }
   enviando = true;
   const botao = $('btnPedido'); botao.textContent = 'Enviando pedido...'; botao.disabled = true;
@@ -2334,9 +2335,12 @@ function aplicarModoAtacado(){
   document.body.classList.toggle('atacado', at);
   document.body.classList.toggle('sem-minimo', at && !(+ATACADO.minimo > 0));
   document.body.classList.toggle('link-simples', at && !!ATACADO.link);
+  document.body.classList.toggle('link-cliente', at && !!ATACADO.link && !!ATACADO.cliente);
+  $('ajudaLink').innerHTML = at && ATACADO.link && ATACADO.cliente ? `Pedido para <b>${esc(ATACADO.nome)}</b>. Não precisa preencher nada: é só enviar. A loja combina o frete e o pagamento com você.`
+    : 'Informe só o seu CPF ou CNPJ. A loja já tem os seus dados e combina o frete e o pagamento com você.';
   if(PASSO === 2 && at && ATACADO.link) irPasso(1, true);
   if(at){ document.querySelectorAll('.txt-at-minimo').forEach(e => e.textContent = brl(ATACADO.minimo)); document.querySelectorAll('.txt-at-frete').forEach(e => e.textContent = brl(ATACADO.frete_gratis_acima)); }
-  $('faixaAtacado').innerHTML = at ? `🛍️ Você está no <b>ATACADO</b>${ATACADO.link ? '' : ` — ${esc(ATACADO.razao_social || ATACADO.nome)}`}${+ATACADO.minimo > 0 ? ` · pedido mínimo ${brl(ATACADO.minimo)}` : ''}${ATACADO.frete_gratis_acima ? ` · frete grátis acima de ${brl(ATACADO.frete_gratis_acima)}` : ''}<a onclick="${ATACADO.link ? 'sairLinkAtacado()' : 'sairConta()'};toast('Você saiu do atacado')">Sair</a>` : '';
+  $('faixaAtacado').innerHTML = at ? `🛍️ Você está no <b>ATACADO</b>${ATACADO.link && !ATACADO.nome ? '' : ` — ${esc(ATACADO.razao_social || ATACADO.nome)}`}${+ATACADO.minimo > 0 ? ` · pedido mínimo ${brl(ATACADO.minimo)}` : ''}${ATACADO.frete_gratis_acima ? ` · frete grátis acima de ${brl(ATACADO.frete_gratis_acima)}` : ''}<a onclick="${ATACADO.link ? 'sairLinkAtacado()' : 'sairConta()'};toast('Você saiu do atacado')">Sair</a>` : '';
   $('linkRevenda').textContent = at ? 'Atacado ativo ✓' : ATACADO && ATACADO.status === 'pendente' ? 'Revenda em análise' : 'Seja uma revendedora';
   let tirou = 0;
   for(const i of carrinho){ const p = produtos.find(x => x.ref === i.ref); if(p) i.preco = precoDe(p, i.tam); }
